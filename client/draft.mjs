@@ -135,54 +135,6 @@ function ovxInsertUriReference(ctx, sessionId, uri) {
   return false
 }
 
-/**
- * 在草稿末尾追加一段文本（技能召回用）。
- *
- * 和插入引用一样走宿主的 `slash/input-insert-text`：按当前草稿修订号给定一个
- * 空的插入区间，已有 chip 和用户已经打了一半的内容都不动。宿主没应用
- * （修订号没变）时退回 setDraft。
- *
- * @returns {boolean} 是否成功（false 表示宿主没有草稿通道）
- */
-function ovxInsertText(ctx, sessionId, text) {
-  var target = String(text === undefined || text === null ? '' : text)
-  if (target.trim() === '') return false
-  var conversation = ovxConversationOf(ctx)
-  var actx = ovxSessionScopeOf(ctx, sessionId)
-  if (conversation === null || actx === null) return false
-  var input = null
-  var snapshot = null
-  try {
-    input = conversation.input.for(actx)
-    snapshot = input.state.getSnapshot()
-  } catch (error) {
-    return false
-  }
-  var draft = snapshot.draft === undefined ? '' : snapshot.draft
-  var lead = ovxLeadFor(draft) === '' ? '' : '\n\n'
-  var rev = snapshot.draftRev
-  if (typeof actx.emit === 'function' && rev !== undefined) {
-    try {
-      var at = ovxAppendOffset(snapshot)
-      actx.emit('slash/input-insert-text', { text: lead + target, span: { draftRev: rev, start: at, end: at } })
-      if (input.state.getSnapshot().draftRev !== rev) return true
-    } catch (error) {
-      /* 宿主没接这个事件：落到下面的 setDraft */
-    }
-  }
-  if (typeof input.setDraft === 'function') {
-    try {
-      input.setDraft(draft + lead + target)
-      return true
-    } catch (error) {
-      if (typeof console !== 'undefined' && typeof console.warn === 'function') {
-        console.warn('[dsh-openviking-expand] 文本插入失败：', error)
-      }
-    }
-  }
-  return false
-}
-
 /** 目录条目在草稿里带尾斜杠，与宿主的目录 mention 习惯一致。 */
 function ovxReferenceTargetOf(entry) {
   var uri = String(entry && entry.uri ? entry.uri : '')

@@ -18,12 +18,6 @@ export const L1_FILE = ".overview.md";
 /** 目录视图里最多带回的子项数量。 */
 const CHILDREN_LIMIT = 200;
 
-/** 技能包内最多带回的文件路径数量（只用于给模型指路，不做文件浏览）。 */
-const SKILL_FILES_LIMIT = 500;
-
-/** 技能页默认拉取条数：200 只是浏览器端单页大小，不是技能总数上限。 */
-export const SKILL_LIST_LIMIT = 2000;
-
 /** 超大文件的预览行数。 */
 const PREVIEW_LINES = 200;
 
@@ -160,93 +154,6 @@ async function readLayer(client, uri) {
     if (error?.code === "not-found") return null;
     throw error;
   }
-}
-
-/**
- * 一个技能条目：只收真正的技能包（有 SKILL.md、名字不以 . 开头）。
- * 列表里混进来的 .skillHistory 这类目录、以及没有 SKILL.md 的目录全部丢掉。
- */
-function toSkill(raw) {
-  const name = typeof raw?.name === "string" ? raw.name.trim() : "";
-  const uri = typeof raw?.uri === "string" ? raw.uri : "";
-  const skillMdUri = typeof raw?.skill_md_uri === "string" ? raw.skill_md_uri : "";
-  if (name === "" || name.startsWith(".") || uri === "" || skillMdUri === "") return null;
-  return {
-    name,
-    uri,
-    rootUri: typeof raw?.root_uri === "string" && raw.root_uri !== "" ? raw.root_uri : uri,
-    skillMdUri,
-    description: typeof raw?.description === "string" ? raw.description : "",
-    tags: Array.isArray(raw?.tags) ? raw.tags.filter(tag => typeof tag === "string") : [],
-  };
-}
-
-/**
- * 列一个技能根下的全部技能（私有根 viking://~/skills 或共享根 viking://agent/skills）。
- * OV 的 /api/v1/skills 只有 node_limit、没有分页参数，所以这里一次拉满；
- * 浏览器端再把 200 当单页大小翻页，不把 200 当总数上限。
- * @returns {Promise<{rootUri: string, skills: Array, total: number, truncated: boolean}>}
- */
-export async function listSkills(client, { root = "viking://~/skills", nodeLimit = SKILL_LIST_LIMIT } = {}) {
-  const target = assertVikingUri(root);
-  const limit = Number.isFinite(Number(nodeLimit)) ? Math.max(1, Math.trunc(Number(nodeLimit))) : SKILL_LIST_LIMIT;
-  const result = await client.request("/api/v1/skills", { target_uri: target, node_limit: limit });
-  const raw = Array.isArray(result?.skills) ? result.skills : [];
-  const skills = raw.map(toSkill).filter(skill => skill !== null);
-  return {
-    rootUri: typeof result?.root_uri === "string" && result.root_uri !== "" ? result.root_uri : target,
-    skills,
-    total: skills.length,
-    truncated: raw.length >= limit,
-  };
-}
-
-/** 包内文件路径里这些段不列：隐藏的 L0/L1 摘要、缓存目录。 */
-function isSkillPathNoise(path) {
-  return String(path)
-    .split("/")
-    .some(segment => segment === "" ? false : (segment.startsWith(".") || segment === "__pycache__"));
-}
-
-/**
- * 读一个技能的 SKILL.md 全文与包内文件路径（召回用）。
- * 不下载包，只给模型一份「有这个技能、包里有什么」的清单。
- * @returns {Promise<object>}
- */
-export async function readSkill(client, { name, root = "viking://~/skills", maxFileBytes = 1024 * 1024 } = {}) {
-  const skillName = typeof name === "string" ? name.trim() : "";
-  if (skillName === "" || skillName === "." || skillName === ".." || !/^[A-Za-z0-9._-]{1,64}$/.test(skillName)) {
-    throw new OvError("bad-request", "缺少合法的 skill 名");
-  }
-  const target = assertVikingUri(root);
-  const result = await client.request(`/api/v1/skills/${encodeURIComponent(skillName)}`, {
-    target_uri: target,
-    include_content: "true",
-    include_files: "true",
-  });
-  const skill = toSkill(result);
-  if (skill === null) throw new OvError("not-found", `没有找到技能：${skillName}`);
-  const rawContent = typeof result?.content === "string" ? result.content : "";
-  const bytes = Buffer.byteLength(rawContent, "utf8");
-  const truncated = bytes > maxFileBytes;
-  const content = truncated ? rawContent.slice(0, maxFileBytes) : rawContent;
-  const rawFiles = Array.isArray(result?.files) ? result.files : [];
-  const fileEntries = rawFiles.filter(entry => entry?.is_dir !== true && entry?.isDir !== true);
-  const files = [];
-  for (const entry of fileEntries) {
-    const path = typeof entry?.path === "string" ? entry.path : "";
-    if (path === "" || isSkillPathNoise(path)) continue;
-    files.push({ path, uri: typeof entry?.uri === "string" ? entry.uri : childUri(skill.uri, path) });
-    if (files.length >= SKILL_FILES_LIMIT) break;
-  }
-  return {
-    ...skill,
-    content,
-    contentBytes: bytes,
-    contentTruncated: truncated,
-    files,
-    filesTruncated: fileEntries.length > files.length,
-  };
 }
 
 /**

@@ -63,8 +63,6 @@ export function resolveConfig(input = {}, options = {}) {
       root: normalizeRoot(sidebarInput.root),
       showHidden: sidebarInput.showHidden === true,
       nodeLimit: clampInt(sidebarInput.nodeLimit, 50, 5000, 1000),
-      // 技能列表一次拉满的上限；浏览器端再按 200 一页翻，不把 200 当总数。
-      skillLimit: clampInt(sidebarInput.skillLimit, 200, 10000, 2000),
       maxFileBytes: clampInt(sidebarInput.maxFileBytes, 1024, MAX_FILE_BYTES_CEILING, 1024 * 1024),
       timeoutMs: clampInt(sidebarInput.timeoutMs, 1000, 120000, 15000),
     },
