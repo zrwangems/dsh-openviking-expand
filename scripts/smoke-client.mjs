@@ -119,6 +119,11 @@ function renderOnce(instance, mount, props) {
 }
 
 async function settle(instance, mount, props) {
+  // 每个顶层挂载点各有一套嵌套组件实例：换一个页签组件时不能复用上一套 hooks。
+  if (instance.nestedOwner !== instance) {
+    nestedInstances.clear();
+    instance.nestedOwner = instance;
+  }
   let output = renderOnce(instance, mount, props);
   for (let round = 0; round < 40; round += 1) {
     await new Promise(resolve => setTimeout(resolve, 10));
@@ -273,7 +278,7 @@ function reply(result) {
 
 function fakeFetch(url) {
   if (url.includes("/openviking-expand/bootstrap")) {
-    return reply({ components: { console: true, sidebar: true }, endpoint: "http://ov.test", root: "viking://", showHidden: false, nodeLimit: 1000 });
+    return reply({ components: { console: true, sidebar: true }, endpoint: "http://ov.test", root: "viking://", showHidden: false, nodeLimit: 1000, skillLimit: 2000 });
   }
   if (url.includes("/openviking-expand/console")) {
     // 控制台状态路由直接返回体（不套 result），与宿主实现一致。
@@ -290,20 +295,61 @@ function fakeFetch(url) {
       }),
     });
   }
+  if (url.includes("/openviking-expand/skills")) {
+    const target = new URL(url, "http://x").searchParams.get("root");
+    const isPrivate = target === "viking://~/skills";
+    return reply({
+      rootUri: isPrivate ? "viking://user/default/skills" : "viking://agent/skills",
+      total: isPrivate ? 1 : 2,
+      truncated: false,
+      skills: isPrivate
+        ? Array.from({ length: 205 }, (_, index) => {
+          const name = `skill-${String(index).padStart(3, "0")}`;
+          return { name, uri: `viking://user/default/skills/${name}`, rootUri: `viking://user/default/skills/${name}`, skillMdUri: `viking://user/default/skills/${name}/SKILL.md`, description: `私有技能 ${name}`, tags: [] };
+        })
+        : [
+          { name: "matlab-project-wiki", uri: "viking://agent/skills/matlab-project-wiki", rootUri: "viking://agent/skills/matlab-project-wiki", skillMdUri: "viking://agent/skills/matlab-project-wiki/SKILL.md", description: "Compile MATLAB projects", tags: [] },
+          { name: "dshsa-code-wiki", uri: "viking://agent/skills/dshsa-code-wiki", rootUri: "viking://agent/skills/dshsa-code-wiki", skillMdUri: "viking://agent/skills/dshsa-code-wiki/SKILL.md", description: "Compile an agent harness into a wiki", tags: [] },
+        ],
+    });
+  }
+  if (url.includes("/openviking-expand/skill")) {
+    const params = new URL(url, "http://x").searchParams;
+    const name = params.get("name");
+    return reply({
+      name,
+      uri: `viking://agent/skills/${name}`,
+      rootUri: `viking://agent/skills/${name}`,
+      skillMdUri: `viking://agent/skills/${name}/SKILL.md`,
+      description: "Compile MATLAB projects",
+      content: `# ${name}\n\n先读 SKILL.md。`,
+      contentTruncated: false,
+      files: [{ path: "SKILL.md", uri: `viking://agent/skills/${name}/SKILL.md` }, { path: "scripts/run.py", uri: `viking://agent/skills/${name}/scripts/run.py` }],
+      filesTruncated: false,
+    });
+  }
   if (url.includes("/openviking-expand/ls")) {
     const uri = new URL(url, "http://x").searchParams.get("uri") || "viking://";
-    if (uri === "viking://") {
+    if (uri === "viking://~/resources") {
       return reply({
         uri,
-        root: "viking://",
+        root: uri,
         entries: [
-          { uri: "viking://resources", name: "resources", isDir: true, size: 0, hasL0: true, hasL1: true },
-          { uri: "viking://user", name: "user", isDir: true, size: 0, hasL0: false, hasL1: false },
+          { uri: "viking://user/default/resources/vika", name: "vika", isDir: true, size: 0, hasL0: true, hasL1: true },
+          { uri: "viking://user/default/resources/notes.md", name: "notes.md", isDir: false, size: 12, hasL0: false, hasL1: false },
         ],
         hasMore: false,
       });
     }
-    return reply({ uri, root: "viking://", entries: [{ uri: `${uri}/EMS_paper`, name: "EMS_paper", isDir: true, size: 0 }], hasMore: false });
+    if (uri === "viking://resources") {
+      return reply({
+        uri,
+        root: uri,
+        entries: [{ uri: "viking://resources/dshsa-wiki", name: "dshsa-wiki", isDir: true, size: 0, hasL0: true, hasL1: false }],
+        hasMore: false,
+      });
+    }
+    return reply({ uri, root: uri, entries: [{ uri: `${uri}/superagent`, name: "superagent", isDir: true, size: 0 }], hasMore: false });
   }
   if (url.includes("/openviking-expand/item")) {
     return reply({
@@ -421,6 +467,120 @@ const serverParamCalls = runtime.state.fetchCalls.filter(call => String(call.url
 if (serverParamCalls.length > 0) throw new Error(`浏览器半侧又把 Studio 连接带进了请求：${serverParamCalls[0].url}`);
 report.push(`请求参数             ${serverParamCalls.length} 个 server=`);
 
+
+/* ── 侧边栏：四个入口 / 资源文件树 / 技能召回 ──────────────────────────── */
+const browseInstance = { slots: [] };
+const browseProps = {
+  ctx: runtime.ctx,
+  service: runtime.ctx.betterSidebar,
+  scope: { sessionId: "s1" },
+  visible: true,
+  tab: { id: "openviking:browse" },
+};
+let browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
+
+const switches = findAll(browseTree, element => typeof element.props?.className === "string" && element.props.className.indexOf("ovx-switchbtn") >= 0);
+report.push(`入口切换             ${JSON.stringify(switches.map(button => textOf(button)))}`);
+if (switches.length !== 4) throw new Error(`应有 4 个入口切换，实际 ${switches.length}`);
+const switchLabels = switches.map(button => textOf(button));
+for (const label of ["私有资源", "公共资源", "私有技能", "公共技能"]) {
+  if (!switchLabels.includes(label)) throw new Error(`缺入口：${label}`);
+}
+if (switches[0].props["aria-selected"] !== "true") throw new Error("默认入口不是私有资源");
+
+const resRows = () => findAll(browseTree, element => typeof element.props?.className === "string" && element.props.className.split(" ").includes("ovx-row") && element.props.className.indexOf("ovx-skillrow") < 0);
+const rowByName = name => resRows().find(row => textOf(row) === name || textOf(row).indexOf(name) === 0);
+if (rowByName("vika") === undefined) throw new Error("私有资源根没有渲染出 vika 目录");
+report.push(`私有资源根           ${JSON.stringify(resRows().map(row => textOf(row)))}`);
+
+// 文件夹点击 = 展开目录，不是打开 L0/L1。
+rowByName("vika").props.onClick();
+browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
+if (rowByName("superagent") === undefined) throw new Error("点击文件夹后没有展开子目录");
+const crumbText = textOf(findAll(browseTree, element => typeof element.props?.className === "string" && element.props.className.indexOf("ovx-crumbbar") >= 0)[0]);
+if (crumbText.indexOf("vika") < 0) throw new Error(`面包屑没有跟着展开走：${crumbText}`);
+report.push(`展开 + 面包屑        ${crumbText}`);
+
+// 文件夹右侧箭头 = 看 L0/L1。
+const vikaRow = rowByName("vika");
+const vikaButtons = findAll(vikaRow, element => element.type === "button" && typeof element.props?.className === "string" && element.props.className.indexOf("ovx-act") >= 0);
+if (vikaButtons.length !== 2) throw new Error(`文件夹应只有 @ 和箭头两个动作，实际 ${vikaButtons.length}`);
+const openedBefore = runtime.state.openedTabs.length;
+vikaButtons[1].props.onClick({ stopPropagation() {} });
+const arrowTab = runtime.state.openedTabs[openedBefore];
+if (arrowTab === undefined || arrowTab.path !== "viking://user/default/resources/vika") throw new Error(`文件夹箭头没有打开 L0/L1：${JSON.stringify(arrowTab)}`);
+report.push(`文件夹箭头           ${arrowTab.path}`);
+
+// @ 把目录带尾斜杠插进草稿。
+vikaButtons[0].props.onClick({ stopPropagation() {} });
+const lastReference = runtime.state.draftReferences[runtime.state.draftReferences.length - 1];
+if (lastReference === undefined || lastReference.chip.ref !== "viking://user/default/resources/vika/") throw new Error(`@ 没有插入目录引用：${JSON.stringify(lastReference)}`);
+report.push(`@ 目录引用           ${lastReference.chip.ref}`);
+
+// 文件点击直接打开，且只有一个 @ 动作、没有箭头。
+const fileRow = rowByName("notes.md");
+const fileButtons = findAll(fileRow, element => element.type === "button" && typeof element.props?.className === "string" && element.props.className.indexOf("ovx-act") >= 0);
+if (fileButtons.length !== 1) throw new Error(`文件应只有 @ 一个动作，实际 ${fileButtons.length}`);
+const openedFileAt = runtime.state.openedTabs.length;
+fileRow.props.onClick();
+const fileTab = runtime.state.openedTabs[openedFileAt];
+if (fileTab === undefined || fileTab.path !== "viking://user/default/resources/notes.md") throw new Error(`文件点击没有打开：${JSON.stringify(fileTab)}`);
+report.push(`文件点击打开         ${fileTab.path}`);
+
+// 切到私有技能：全量拉回来，但一次只渲染 200 条，剩下的靠「显示更多」继续。
+const privateSkillSwitch = findAll(browseTree, element => typeof element.props?.className === "string" && element.props.className.indexOf("ovx-switchbtn") >= 0)[2];
+privateSkillSwitch.props.onClick();
+browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
+const skillRowsNow = () => findAll(browseTree, element => typeof element.props?.className === "string" && element.props.className.indexOf("ovx-skillrow") >= 0);
+if (skillRowsNow().length !== 200) throw new Error(`技能列表第一页应是 200 条，实际 ${skillRowsNow().length}`);
+const moreButton = findAll(browseTree, element => element.type === "button" && textOf(element).indexOf("还有 5 个") >= 0)[0];
+if (moreButton === undefined) throw new Error("技能超过 200 条时没有「显示更多」");
+report.push(`个技能分页           ${skillRowsNow().length} + 显示更多`);
+moreButton.props.onClick();
+browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
+if (skillRowsNow().length !== 205) throw new Error(`加载更多后应是 205 条，实际 ${skillRowsNow().length}`);
+
+// 两个资源根的面包屑与展开状态互不影响。
+const publicResSwitch = findAll(browseTree, element => typeof element.props?.className === "string" && element.props.className.indexOf("ovx-switchbtn") >= 0)[1];
+publicResSwitch.props.onClick();
+browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
+const publicCrumb = textOf(findAll(browseTree, element => typeof element.props?.className === "string" && element.props.className.indexOf("ovx-crumbbar") >= 0)[0]);
+if (publicCrumb !== "公共资源") throw new Error(`切到公共资源后面包屑不干净：${publicCrumb}`);
+if (findAll(browseTree, element => element.type === "button" && textOf(element) === "私有资源").length === 0) throw new Error("切到公共资源后入口切换丢了");
+report.push(`资源切换隔离         ${publicCrumb}`);
+
+// 切到公共技能：列表来自 /skills，点一条把 SKILL.md 召回进草稿。
+const publicSkillSwitch = findAll(browseTree, element => typeof element.props?.className === "string" && element.props.className.indexOf("ovx-switchbtn") >= 0)[3];
+publicSkillSwitch.props.onClick();
+browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
+const skillRows = () => findAll(browseTree, element => typeof element.props?.className === "string" && element.props.className.indexOf("ovx-skillrow") >= 0);
+const featured = skillRows().map(row => textOf(row));
+report.push(`公共技能列表         ${JSON.stringify(featured)}`);
+if (skillRows().length !== 2 || featured.join("|").indexOf("matlab-project-wiki") < 0) throw new Error("公共技能列表没有从 /skills 读出来");
+
+const searchInput = findAll(browseTree, element => element.props?.type === "search")[0];
+if (searchInput === undefined) throw new Error("技能页没有搜索框");
+searchInput.props.onChange({ target: { value: "matlab" } });
+browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
+if (skillRows().length !== 1 || textOf(skillRows()[0]).indexOf("matlab-project-wiki") < 0) throw new Error("搜索没有收窄技能列表");
+searchInput.props.onChange({ target: { value: "no-such-skill" } });
+browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
+if (skillRows().length !== 0) throw new Error("搜索不匹配时还列出了技能");
+searchInput.props.onChange({ target: { value: "" } });
+browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
+
+const textBefore = runtime.state.draftText.length;
+skillRows()[0].props.onClick();
+browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
+const recalled = runtime.state.draftText[textBefore];
+if (recalled === undefined) throw new Error("点技能没有把内容插进草稿");
+if (recalled.indexOf("# matlab-project-wiki") < 0) throw new Error("召回文本里没有 SKILL.md 全文");
+if (recalled.indexOf("scripts/run.py") < 0) throw new Error("召回文本里没有包内文件路径");
+if (recalled.indexOf("viking://agent/skills/matlab-project-wiki/SKILL.md") < 0) throw new Error("召回文本里没有 SKILL.md 地址");
+report.push(`技能召回草稿          ${recalled.split("\n").length} 行，含 SKILL.md 与包内路径`);
+
+const sidebarPaths = [...new Set(runtime.state.fetchCalls.map(call => new URL(call.url, "http://x").pathname))];
+report.push(`侧边栏请求           ${JSON.stringify(sidebarPaths.filter(path => path.indexOf("openviking-expand") >= 0))}`);
 
 /* 树页签在真实 DSH 浏览器里验收；离线 smoke 只覆盖信封、组件注册与页签。 */
 

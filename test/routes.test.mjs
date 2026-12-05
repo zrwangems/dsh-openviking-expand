@@ -28,6 +28,8 @@ test("bootstrap 暴露组件开关与根 URI", async () => {
   assert.deepEqual(payload.result.components, { console: true, sidebar: true });
   assert.equal(payload.result.root, "viking://resources");
   assert.equal(payload.result.showHidden, false);
+  assert.equal(payload.result.nodeLimit, 1000);
+  assert.equal(payload.result.skillLimit, 2000);
 });
 
 test("旧设置与校验接口已移除，POST 不再接受连接配置", async () => {
@@ -83,7 +85,56 @@ test("item 对目录返回 L0+L1 组合", async () => {
   assert.equal(payload.result.children.length, 1);
 });
 
-test("fence 拒绝时返回 403，非 GET 返回 405，未知路径 404", async () => {
+test("/skills 与 /skill 走技能接口，缺参数是 400", async () => {
+  const client = fakeClient({
+    requests: {
+      "/api/v1/skills": () => ({
+        root_uri: "viking://agent/skills",
+        skills: [{ name: "wiki", uri: "viking://agent/skills/wiki", skill_md_uri: "viking://agent/skills/wiki/SKILL.md", description: "写 wiki" }],
+      }),
+      "/api/v1/skills/wiki": () => ({
+        name: "wiki",
+        uri: "viking://agent/skills/wiki",
+        skill_md_uri: "viking://agent/skills/wiki/SKILL.md",
+        content: "# wiki",
+        files: [{ path: "SKILL.md", uri: "viking://agent/skills/wiki/SKILL.md" }],
+      }),
+    },
+  });
+  const router = createRouter({ config: makeConfig(), client, fence: () => true });
+
+  const listed = await call(router, "/openviking-expand/skills?root=" + encodeURIComponent("viking://agent/skills"));
+  assert.equal(listed.status, 200);
+  assert.deepEqual(listed.payload.result.skills.map(skill => skill.name), ["wiki"]);
+  assert.equal(client.calls[0].params.target_uri, "viking://agent/skills");
+
+  const loaded = await call(router, "/openviking-expand/skill?name=wiki&root=" + encodeURIComponent("viking://agent/skills"));
+  assert.equal(loaded.status, 200);
+  assert.equal(loaded.payload.result.content, "# wiki");
+  assert.deepEqual(loaded.payload.result.files.map(file => file.path), ["SKILL.md"]);
+
+  const noRoot = await call(router, "/openviking-expand/skills");
+  assert.equal(noRoot.status, 400);
+  assert.equal(noRoot.payload.error.code, "bad-request");
+
+  const noName = await call(router, "/openviking-expand/skill");
+  assert.equal(noName.status, 400);
+  assert.equal(noName.payload.error.code, "bad-request");
+});
+
+test("sidebar 关掉后 /skills 与 /skill 也是 404", async () => {
+  const router = createRouter({
+    config: makeConfig({ sidebar: { enabled: false } }),
+    client: fakeClient(),
+    fence: () => true,
+  });
+  for (const url of ["/openviking-expand/skills?root=viking%3A%2F%2Fresources", "/openviking-expand/skill?name=a"]) {
+    const { status } = await call(router, url);
+    assert.equal(status, 404, url);
+  }
+});
+
+ test("fence 拒绝时返回 403，非 GET 返回 405，未知路径 404", async () => {
   const denied = createRouter({ config: makeConfig(), client: fakeClient(), fence: () => false });
   const forbidden = await call(denied, "/openviking-expand/bootstrap");
   assert.equal(forbidden.status, 403);

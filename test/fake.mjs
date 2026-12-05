@@ -4,7 +4,7 @@
  */
 
 /** 一个最小可用的 OvClient 替身：files 里的 URI 有内容，stat 决定条目是目录还是文件。 */
-export function fakeClient({ files = {}, dirs = [], list = null, health = null } = {}) {
+export function fakeClient({ files = {}, dirs = [], list = null, health = null, requests = {} } = {}) {
   const dirSet = new Set(dirs);
   return {
     endpoint: "http://ov.test",
@@ -23,6 +23,10 @@ export function fakeClient({ files = {}, dirs = [], list = null, health = null }
     },
     async request(path, params = {}) {
       this.calls.push({ kind: "request", path, params });
+      if (Object.prototype.hasOwnProperty.call(requests, path)) {
+        const value = requests[path];
+        return typeof value === "function" ? value(params) : value;
+      }
       if (path === "/api/v1/fs/stat") {
         const isDir = dirSet.has(params.uri);
         return { uri: params.uri, isDir, size: isDir ? 0 : 42, modTime: "2026-11-02T00:00:00.000Z" };
