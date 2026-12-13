@@ -1,9 +1,11 @@
 /**
  * Host 路由：插件在 DSH 同源下的全部对外面。
  *
- *   GET /openviking-expand/bootstrap   组件开关、根 URI、默认偏好
+ *   GET /openviking-expand/bootstrap   组件开关、默认偏好
  *   GET /openviking-expand/ls          viking:// 一层目录
  *   GET /openviking-expand/item        一个条目：目录给 L0+L1，文件给正文
+ *   GET /openviking-expand/skills      一个技能根（私有或公共）下的全部技能
+ *   GET /openviking-expand/skill       一个技能：SKILL.md 全文 + 包内文件路径
  *   GET /openviking-expand/console     console 组件的状态 JSON（fenced）
  *   *   /studio/*                     console 组件的同源 Studio 代理（前缀）
  *
@@ -20,7 +22,7 @@ import {
   STUDIO_PROXY_PATH,
 } from "./console.mjs";
 import { OvError, createOvClient, httpStatusOf } from "./connection.mjs";
-import { listDirectory, openItem } from "./viking-fs.mjs";
+import { SKILL_LIST_LIMIT, listDirectory, listSkills, openItem, readSkill } from "./viking-fs.mjs";
 
 /** 插件自己的路由前缀（DSH 同源）。 */
 export const ROUTE_PREFIX = "/openviking-expand";
@@ -137,6 +139,7 @@ export function createRouteHandlers({ config, pool }) {
         root: config.sidebar.root,
         showHidden: config.sidebar.showHidden,
         nodeLimit: config.sidebar.nodeLimit,
+        skillLimit: config.sidebar.skillLimit || SKILL_LIST_LIMIT,
       };
     },
     "/ls": async (params, connection) => {
@@ -154,6 +157,23 @@ export function createRouteHandlers({ config, pool }) {
       return openItem(pool(connection), uri, {
         maxFileBytes: config.sidebar.maxFileBytes,
         nodeLimit: config.sidebar.nodeLimit,
+      });
+    },
+    "/skills": async (params, connection) => {
+      const root = params.get("root");
+      if (root === null || root === "") throw new OvError("bad-request", "缺少 root 参数");
+      return listSkills(pool(connection), {
+        root,
+        nodeLimit: config.sidebar.skillLimit || SKILL_LIST_LIMIT,
+      });
+    },
+    "/skill": async (params, connection) => {
+      const name = params.get("name");
+      if (name === null || name === "") throw new OvError("bad-request", "缺少 name 参数");
+      return readSkill(pool(connection), {
+        name,
+        root: params.get("root") || "viking://~/skills",
+        maxFileBytes: config.sidebar.maxFileBytes,
       });
     },
   };
@@ -222,7 +242,7 @@ export async function handleRouteRequest({ handlers, consoleRoute, fence, compon
     await consoleRoute(req, res, peer);
     return;
   }
-  if ((path === "/ls" || path === "/item") && !components.sidebar) {
+  if ((path === "/ls" || path === "/item" || path === "/skills" || path === "/skill") && !components.sidebar) {
     sendJson(res, 404, { ok: false, error: { code: "not-found", message: "sidebar 组件已禁用" } });
     return;
   }
