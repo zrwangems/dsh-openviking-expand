@@ -181,16 +181,18 @@ function createRuntime() {
     },
   };
 
+  let currentDraft = "";
   const conversation = {
     input: {
       for() {
         return {
-          state: { getSnapshot: () => ({ draft: "", occurrences: [], draftRev: 1, phase: "idle" }) },
+          state: { getSnapshot: () => ({ draft: currentDraft, occurrences: [], draftRev: 1, phase: "idle" }) },
           insertReference(chip, span) {
             state.draftReferences.push({ chip, span });
             return true;
           },
           setDraft(text) {
+            currentDraft = text;
             state.draftText.push(text);
           },
         };
@@ -577,9 +579,18 @@ browseTree = await settle(browseInstance, props => jsx(browseDescriptor.componen
   firstSkillRow.props.onClick();
   browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
   const command = runtime.state.draftText[textBefore];
-  const expectedCommand = "/matlab-project-wiki 这个技能来自 OpenViking 技能库，SKILL.md：viking://agent/skills/matlab-project-wiki/SKILL.md";
-  if (command !== expectedCommand) throw new Error(`点技能应写入 /技能名 + 来源说明，实际 ${String(command)}`);
-  report.push(`技能点击 -> 命令     ${JSON.stringify(command)}`);
+  const expectedCommand = "使用OpenViking库中的matlab-project-wiki进行工作";
+  if (command !== expectedCommand) throw new Error(`点技能应写入技能提示词，实际 ${String(command)}`);
+  report.push(`技能点击 -> 提示词   ${JSON.stringify(command)}`);
+
+  // 再点一条：并进同一句，用「、」分隔，而不是堆成两条。
+  const secondRow = skillRows()[1];
+  secondRow.props.onClick();
+  browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
+  const merged = runtime.state.draftText[runtime.state.draftText.length - 1];
+  const expectedMerged = "使用OpenViking库中的matlab-project-wiki、dshsa-code-wiki进行工作";
+  if (merged !== expectedMerged) throw new Error(`多选技能应合并成一句，实际 ${String(merged)}`);
+  report.push(`技能多选 -> 合并     ${JSON.stringify(merged)}`);
 
   // 行内只剩 ↗：打开 SKILL.md 条目页。
   const skillButtons = findAll(firstSkillRow, element => element.type === "button" && typeof element.props?.["aria-label"] === "string");

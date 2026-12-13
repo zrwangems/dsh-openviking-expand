@@ -183,36 +183,52 @@ function ovxInsertText(ctx, sessionId, text) {
   return false
 }
 
+/** 一句技能提示词的固定说法；OV 自己能按名字搜到，所以只写名字、不带 URI。 */
+var OVX_SKILL_PROMPT_RE = /使用\s*OpenViking\s*库中的([^。\n]{1,200}?)进行工作/
+
+function ovxSkillPromptOf(names) {
+  return '使用OpenViking库中的' + names.join('、') + '进行工作'
+}
+
 /**
- * 点技能行：等价于在会话里输入 `/<技能名>`。
+ * 点技能行：把「使用OpenViking库中的<技能名>进行工作」写进草稿。
  *
- * 不把 SKILL.md 内容塞进草稿：命令交给宿主的 slash 通道处理。草稿为空时整段写成
- * 命令本身（和手敲一样），已有内容时另起一行追加，绝不覆盖用户已经写下的东西。
- * `note` 是命令后面那句来源说明：技能不在工作区目录里，得告诉模型它来自 OV 库。
+ * 已经有一句同样的提示时只把新技能名并进去（`A、B`），不会堆成好几条；
+ * 其余草稿内容保持不动。
  *
  * @returns {boolean} 是否成功（false 表示宿主没有草稿通道）
  */
-function ovxInsertSlashCommand(ctx, sessionId, name, note) {
-  var token = '/' + String(name === undefined || name === null ? '' : name).trim()
-  if (token === '/') return false
-  var suffix = String(note === undefined || note === null ? '' : note).trim()
-  var text = suffix === '' ? token : token + ' ' + suffix
+function ovxInsertOvSkillPrompt(ctx, sessionId, name) {
+  var skill = String(name === undefined || name === null ? '' : name).trim()
+  if (skill === '') return false
   var conversation = ovxConversationOf(ctx)
   var actx = ovxSessionScopeOf(ctx, sessionId)
   if (conversation === null || actx === null) return false
+  var input = null
   var draft = ''
   try {
-    var input = conversation.input.for(actx)
+    input = conversation.input.for(actx)
     var snapshot = input.state.getSnapshot()
     draft = snapshot.draft === undefined || snapshot.draft === null ? '' : String(snapshot.draft)
-    if (draft.trim() === '' && typeof input.setDraft === 'function') {
-      input.setDraft(text)
-      return true
-    }
   } catch (error) {
     return false
   }
-  return ovxInsertText(ctx, sessionId, text)
+  var match = draft.match(OVX_SKILL_PROMPT_RE)
+  var next = ''
+  if (match !== null) {
+    var names = match[1].split('、').map(function (item) { return item.trim() }).filter(function (item) { return item !== '' })
+    if (names.indexOf(skill) < 0) names.push(skill)
+    next = draft.slice(0, match.index) + ovxSkillPromptOf(names) + draft.slice(match.index + match[0].length)
+  } else if (draft.trim() === '') {
+    next = ovxSkillPromptOf([skill])
+  } else {
+    next = draft + (/\n$/.test(draft) ? '' : '\n') + ovxSkillPromptOf([skill])
+  }
+  if (typeof input.setDraft === 'function') {
+    input.setDraft(next)
+    return true
+  }
+  return ovxInsertText(ctx, sessionId, ovxSkillPromptOf([skill]))
 }
 
 /** 目录条目在草稿里带尾斜杠，与宿主的目录 mention 习惯一致。 */

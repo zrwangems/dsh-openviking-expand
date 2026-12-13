@@ -13,14 +13,14 @@ var ovxTranslate = function (key) { return key }
 
 var OVX_ZH = {
   browseTitle: 'OpenViking',
-  browseDescription: '资源与技能：资源按文件树浏览并可 @；技能点一条等于输入 /技能名（附 OV 库来源），↗ 打开 SKILL.md',
+  browseDescription: '资源与技能：资源按文件树浏览并可 @；点技能写入「使用OpenViking库中的技能名进行工作」，↗ 打开 SKILL.md',
   itemTitle: 'OpenViking 条目',
   itemDescription: 'viking:// 的一个文件或目录：目录显示 L0 摘要 + L1 概览组合',
 }
 
 var OVX_EN = {
   browseTitle: 'OpenViking',
-  browseDescription: 'Resources as a file tree (@-able); a skill click types /<skill> plus its OV library source, ↗ opens SKILL.md',
+  browseDescription: 'Resources as a file tree (@-able); a skill click writes "use <skill> from the OpenViking library", ↗ opens SKILL.md',
   itemTitle: 'OpenViking Item',
   itemDescription: 'One viking:// file or folder: a folder renders its L0 abstract plus L1 overview',
 }

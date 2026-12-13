@@ -383,15 +383,10 @@ function OvxTreeTab(props) {
     setPath(path.slice(0, index))
   }
 
-  /**
-   * 技能行点击：与在会话里敲 `/<技能名>` 一致，另外补一句来源说明——这个技能不在
-   * 工作区目录里，不说明出处模型会去找本地文件。
-   */
+  /** 技能行点击：写一句「使用OpenViking库中的<技能名>进行工作」，OV 自己按名字搜。 */
   var commandSkill = function (skill) {
-    var mdUri = typeof skill.skillMdUri === 'string' && skill.skillMdUri !== '' ? skill.skillMdUri : ''
-    var note = mdUri === '' ? '' : ('这个技能来自 OpenViking 技能库，SKILL.md：' + mdUri)
-    var ok = ovxInsertSlashCommand(ctx, sessionId, skill.name, note)
-    setToast(ok ? ('已插入命令：/' + skill.name + '（回车执行）') : '当前会话没有可用的输入框')
+    var ok = ovxInsertOvSkillPrompt(ctx, sessionId, skill.name)
+    setToast(ok ? ('已插入：使用OpenViking库中的' + skill.name + '进行工作') : '当前会话没有可用的输入框')
   }
 
   var openSkill = function (skill) {
