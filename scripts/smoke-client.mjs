@@ -579,7 +579,7 @@ browseTree = await settle(browseInstance, props => jsx(browseDescriptor.componen
   firstSkillRow.props.onClick();
   browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
   const chip = runtime.state.draftReferences[refBefore]?.chip;
-  const expectedChip = "使用OpenViking库中的matlab-project-wiki进行工作。";
+  const expectedChip = "/ovskill:matlab-project-wiki";
   if (chip === undefined || chip.label !== expectedChip || chip.clipboardText !== expectedChip) {
     throw new Error(`点技能应插入彩色引用块，实际 ${JSON.stringify(chip)}`);
   }
@@ -589,7 +589,7 @@ browseTree = await settle(browseInstance, props => jsx(browseDescriptor.componen
   skillRows()[1].props.onClick();
   browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
   const chips = runtime.state.draftReferences.slice(refBefore).map(item => item.chip.label);
-  if (chips.length !== 2 || chips[1] !== "使用OpenViking库中的dshsa-code-wiki进行工作。") {
+  if (chips.length !== 2 || chips[1] !== "/ovskill:dshsa-code-wiki") {
     throw new Error(`两次点击应得到两个引用块，实际 ${JSON.stringify(chips)}`);
   }
   report.push(`技能多选 -> 引用块   ${JSON.stringify(chips)}`);

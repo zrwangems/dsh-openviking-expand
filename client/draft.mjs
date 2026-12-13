@@ -188,13 +188,8 @@ function ovxInsertText(ctx, sessionId, text) {
   return false
 }
 
-/** 一句技能提示词的固定说法；OV 自己能按名字搜到，所以只写名字、不带 URI。 */
-function ovxSkillPromptOf(names) {
-  return '使用OpenViking库中的' + names.join('、') + '进行工作。'
-}
-
 /**
- * 点技能行：把「使用OpenViking库中的<技能名>进行工作。」作为一个引用块插进草稿。
+ * 点技能行：插入一个 `/ovskill:<技能名>` 引用块，屏显和模型收到的都是这个写法。
  *
  * 用引用块是为了让它在输入框里显示成和 viking:// 引用同一种彩色胶囊；胶囊的文字
  * 不可再编辑，所以连点多条会得到多个胶囊，不会合并成一句。宿主没有 chip 通道
@@ -205,15 +200,15 @@ function ovxSkillPromptOf(names) {
 function ovxInsertOvSkillPrompt(ctx, sessionId, name) {
   var skill = String(name === undefined || name === null ? '' : name).trim()
   if (skill === '') return false
-  var sentence = ovxSkillPromptOf([skill])
+  var token = '/ovskill:' + skill
   var applied = ovxInsertChipReference(ctx, sessionId, {
     source: 'reference',
-    ref: sentence,
-    label: sentence,
-    clipboardText: sentence,
+    ref: token,
+    label: token,
+    clipboardText: token,
   })
   if (applied) return true
-  return ovxInsertText(ctx, sessionId, sentence)
+  return ovxInsertText(ctx, sessionId, token)
 }
 
 /** 目录条目在草稿里带尾斜杠，与宿主的目录 mention 习惯一致。 */

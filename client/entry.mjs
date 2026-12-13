@@ -13,7 +13,7 @@ var ovxTranslate = function (key) { return key }
 
 var OVX_ZH = {
   browseTitle: 'OpenViking',
-  browseDescription: '资源与技能：资源按文件树浏览并可 @；点技能插入「使用OpenViking库中的技能名进行工作。」引用块，↗ 打开 SKILL.md',
+  browseDescription: '资源与技能：资源按文件树浏览并可 @；点技能插入 /ovskill:<技能名> 引用块，↗ 打开 SKILL.md',
   itemTitle: 'OpenViking 条目',
   itemDescription: 'viking:// 的一个文件或目录：目录显示 L0 摘要 + L1 概览组合',
 }

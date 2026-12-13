@@ -383,10 +383,10 @@ function OvxTreeTab(props) {
     setPath(path.slice(0, index))
   }
 
-  /** 技能行点击：写一句「使用OpenViking库中的<技能名>进行工作」，OV 自己按名字搜。 */
+  /** 技能行点击：插入 `/ovskill:<技能名>` 引用块，OV 自己按名字搜。 */
   var commandSkill = function (skill) {
     var ok = ovxInsertOvSkillPrompt(ctx, sessionId, skill.name)
-    setToast(ok ? ('已插入：使用OpenViking库中的' + skill.name + '进行工作') : '当前会话没有可用的输入框')
+    setToast(ok ? ('已插入：/ovskill:' + skill.name) : '当前会话没有可用的输入框')
   }
 
   var openSkill = function (skill) {
