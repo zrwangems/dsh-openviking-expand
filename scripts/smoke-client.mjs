@@ -572,27 +572,25 @@ searchInput.props.onChange({ target: { value: "" } });
 browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
 
   const firstSkillRow = skillRows()[0];
+  if (textOf(firstSkillRow) !== "matlab-project-wiki") throw new Error(`技能行应只有名字：${textOf(firstSkillRow)}`);
   const textBefore = runtime.state.draftText.length;
   firstSkillRow.props.onClick();
   browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
   const command = runtime.state.draftText[textBefore];
-  if (command !== "/matlab-project-wiki ") throw new Error(`点技能应写入 /技能名，实际 ${String(command)}`);
+  const expectedCommand = "/matlab-project-wiki 这个技能来自 OpenViking 技能库，SKILL.md：viking://agent/skills/matlab-project-wiki/SKILL.md";
+  if (command !== expectedCommand) throw new Error(`点技能应写入 /技能名 + 来源说明，实际 ${String(command)}`);
   report.push(`技能点击 -> 命令     ${JSON.stringify(command)}`);
 
-  // 行内 @ 引用技能 URI；↗ 打开 SKILL.md 条目页。
+  // 行内只剩 ↗：打开 SKILL.md 条目页。
   const skillButtons = findAll(firstSkillRow, element => element.type === "button" && typeof element.props?.["aria-label"] === "string");
-  const atButton = skillButtons.find(button => button.props["aria-label"] === "引用到输入框");
   const openButton = skillButtons.find(button => button.props["aria-label"] === "打开 SKILL.md");
-  if (atButton === undefined || openButton === undefined) throw new Error("技能行缺少 @ 或打开按钮");
-  const refBefore = runtime.state.draftReferences.length;
-  atButton.props.onClick({ stopPropagation() {} });
-  const chip = runtime.state.draftReferences[refBefore]?.chip;
-  if (chip === undefined || chip.ref !== "viking://agent/skills/matlab-project-wiki/") throw new Error(`技能引用地址不对：${String(chip?.ref)}`);
+  if (openButton === undefined) throw new Error("技能行缺少打开按钮");
+  if (skillButtons.length !== 1) throw new Error(`技能行应只有一个按钮，实际 ${skillButtons.length} 个`);
   const tabBefore = runtime.state.openedTabs.length;
   openButton.props.onClick({ stopPropagation() {} });
   const openedItem = runtime.state.openedTabs[tabBefore];
   if (openedItem === undefined || openedItem.path !== "viking://agent/skills/matlab-project-wiki/SKILL.md") throw new Error("↗ 没有打开 SKILL.md");
-  report.push(`技能行操作           @ ${chip.ref} / ↗ SKILL.md`);
+  report.push(`技能行操作           ↗ ${openedItem.path}`);
 
 const sidebarPaths = [...new Set(runtime.state.fetchCalls.map(call => new URL(call.url, "http://x").pathname))];
 report.push(`侧边栏请求           ${JSON.stringify(sidebarPaths.filter(path => path.indexOf("openviking-expand") >= 0))}`);

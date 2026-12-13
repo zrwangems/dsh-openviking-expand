@@ -188,12 +188,15 @@ function ovxInsertText(ctx, sessionId, text) {
  *
  * 不把 SKILL.md 内容塞进草稿：命令交给宿主的 slash 通道处理。草稿为空时整段写成
  * 命令本身（和手敲一样），已有内容时另起一行追加，绝不覆盖用户已经写下的东西。
+ * `note` 是命令后面那句来源说明：技能不在工作区目录里，得告诉模型它来自 OV 库。
  *
  * @returns {boolean} 是否成功（false 表示宿主没有草稿通道）
  */
-function ovxInsertSlashCommand(ctx, sessionId, name) {
+function ovxInsertSlashCommand(ctx, sessionId, name, note) {
   var token = '/' + String(name === undefined || name === null ? '' : name).trim()
   if (token === '/') return false
+  var suffix = String(note === undefined || note === null ? '' : note).trim()
+  var text = suffix === '' ? token : token + ' ' + suffix
   var conversation = ovxConversationOf(ctx)
   var actx = ovxSessionScopeOf(ctx, sessionId)
   if (conversation === null || actx === null) return false
@@ -203,13 +206,13 @@ function ovxInsertSlashCommand(ctx, sessionId, name) {
     var snapshot = input.state.getSnapshot()
     draft = snapshot.draft === undefined || snapshot.draft === null ? '' : String(snapshot.draft)
     if (draft.trim() === '' && typeof input.setDraft === 'function') {
-      input.setDraft(token + ' ')
+      input.setDraft(text)
       return true
     }
   } catch (error) {
     return false
   }
-  return ovxInsertText(ctx, sessionId, token + ' ')
+  return ovxInsertText(ctx, sessionId, text)
 }
 
 /** 目录条目在草稿里带尾斜杠，与宿主的目录 mention 习惯一致。 */

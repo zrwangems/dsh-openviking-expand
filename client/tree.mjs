@@ -170,25 +170,18 @@ function OvxBreadcrumb(props) {
   return h('div', { className: 'ovx-crumbbar' }, nodes)
 }
 
-/* ── 技能：列表（一行一个技能名，点行等于输入 /技能名） ──────────────── */
+/* ── 技能：列表（一行一个技能名，点行等于输入 /技能名，↗ 打开文档） ──── */
 function OvxSkillRow(props) {
   var skill = props.skill
   return h('div', {
     className: 'ovx-row ovx-skillrow',
     role: 'listitem',
-    title: '点击把 /' + skill.name + ' 打进输入框；@ 引用，↗ 打开 SKILL.md',
+    title: '点击把 /' + skill.name + ' 打进输入框；↗ 打开 SKILL.md',
     onClick: function () { props.onCommand(skill) },
   },
   h('span', { className: 'ovx-rowicon' }, OvxSkillIcon()),
   h('span', { className: 'ovx-name ovx-mono' }, skill.name),
   h('span', { className: 'ovx-actions' },
-    h('button', {
-      className: 'ovx-act ovx-at',
-      type: 'button',
-      title: '把这个技能 @ 到输入框',
-      'aria-label': '引用到输入框',
-      onClick: function (event) { event.stopPropagation(); props.onReference(skill) },
-    }, '@'),
     h('button', {
       className: 'ovx-act',
       type: 'button',
@@ -390,17 +383,15 @@ function OvxTreeTab(props) {
     setPath(path.slice(0, index))
   }
 
-  /** 技能行点击：与在会话里敲 `/<技能名>` 一致，只放命令本身，不塞 SKILL.md。 */
+  /**
+   * 技能行点击：与在会话里敲 `/<技能名>` 一致，另外补一句来源说明——这个技能不在
+   * 工作区目录里，不说明出处模型会去找本地文件。
+   */
   var commandSkill = function (skill) {
-    var ok = ovxInsertSlashCommand(ctx, sessionId, skill.name)
+    var mdUri = typeof skill.skillMdUri === 'string' && skill.skillMdUri !== '' ? skill.skillMdUri : ''
+    var note = mdUri === '' ? '' : ('这个技能来自 OpenViking 技能库，SKILL.md：' + mdUri)
+    var ok = ovxInsertSlashCommand(ctx, sessionId, skill.name, note)
     setToast(ok ? ('已插入命令：/' + skill.name + '（回车执行）') : '当前会话没有可用的输入框')
-  }
-
-  var referenceSkill = function (skill) {
-    var target = String(skill.uri || '')
-    if (target !== '' && target.charAt(target.length - 1) !== '/') target += '/'
-    var ok = ovxInsertUriReference(ctx, sessionId, target)
-    setToast(ok ? ('已插入引用：' + target) : '当前会话没有可用的输入框')
   }
 
   var openSkill = function (skill) {
@@ -515,7 +506,6 @@ function OvxTreeTab(props) {
             key: skill.uri || skill.name,
             skill: skill,
             onCommand: commandSkill,
-            onReference: referenceSkill,
             onOpen: openSkill,
           }))
         })
