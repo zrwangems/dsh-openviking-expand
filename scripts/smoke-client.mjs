@@ -575,22 +575,24 @@ browseTree = await settle(browseInstance, props => jsx(browseDescriptor.componen
 
   const firstSkillRow = skillRows()[0];
   if (textOf(firstSkillRow) !== "matlab-project-wiki") throw new Error(`技能行应只有名字：${textOf(firstSkillRow)}`);
-  const textBefore = runtime.state.draftText.length;
+  const refBefore = runtime.state.draftReferences.length;
   firstSkillRow.props.onClick();
   browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
-  const command = runtime.state.draftText[textBefore];
-  const expectedCommand = "使用OpenViking库中的matlab-project-wiki进行工作";
-  if (command !== expectedCommand) throw new Error(`点技能应写入技能提示词，实际 ${String(command)}`);
-  report.push(`技能点击 -> 提示词   ${JSON.stringify(command)}`);
+  const chip = runtime.state.draftReferences[refBefore]?.chip;
+  const expectedChip = "使用OpenViking库中的matlab-project-wiki进行工作。";
+  if (chip === undefined || chip.label !== expectedChip || chip.clipboardText !== expectedChip) {
+    throw new Error(`点技能应插入彩色引用块，实际 ${JSON.stringify(chip)}`);
+  }
+  report.push(`技能点击 -> 引用块   ${JSON.stringify(chip.label)}`);
 
-  // 再点一条：并进同一句，用「、」分隔，而不是堆成两条。
-  const secondRow = skillRows()[1];
-  secondRow.props.onClick();
+  // 引用块文字不可编辑：再点一条得到第二个胶囊。
+  skillRows()[1].props.onClick();
   browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
-  const merged = runtime.state.draftText[runtime.state.draftText.length - 1];
-  const expectedMerged = "使用OpenViking库中的matlab-project-wiki、dshsa-code-wiki进行工作";
-  if (merged !== expectedMerged) throw new Error(`多选技能应合并成一句，实际 ${String(merged)}`);
-  report.push(`技能多选 -> 合并     ${JSON.stringify(merged)}`);
+  const chips = runtime.state.draftReferences.slice(refBefore).map(item => item.chip.label);
+  if (chips.length !== 2 || chips[1] !== "使用OpenViking库中的dshsa-code-wiki进行工作。") {
+    throw new Error(`两次点击应得到两个引用块，实际 ${JSON.stringify(chips)}`);
+  }
+  report.push(`技能多选 -> 引用块   ${JSON.stringify(chips)}`);
 
   // 行内只剩 ↗：打开 SKILL.md 条目页。
   const skillButtons = findAll(firstSkillRow, element => element.type === "button" && typeof element.props?.["aria-label"] === "string");

@@ -78,24 +78,16 @@ function ovxAppendOffset(snapshot) {
 }
 
 /**
- * 插入一条 viking:// 引用。
+ * 往草稿里插一个引用块（chip）。引用块的 label 就是屏幕上那个彩色胶囊的文字，
+ * clipboardText 才是模型最终收到的整段文本，两者由调用方决定。
+ *
  * @returns {boolean} 是否成功（false 表示宿主没有草稿通道或被拒绝，调用方可提示）
  */
-function ovxInsertUriReference(ctx, sessionId, uri) {
-  var target = String(uri === undefined || uri === null ? '' : uri)
-  if (target === '') return false
+function ovxInsertChipReference(ctx, sessionId, reference) {
+  if (reference === null || reference === undefined) return false
   var conversation = ovxConversationOf(ctx)
   var actx = ovxSessionScopeOf(ctx, sessionId)
   if (conversation === null || actx === null) return false
-
-  // chip：屏幕上显示紧凑的 URI，模型收到的 ref 也是 URI（由模型自己去读 OpenViking）。
-  // 不声明 appearance：这不是工作区文件，点 chip 不应交给宿主文件打开器。
-  var reference = {
-    source: 'reference',
-    ref: target,
-    label: target,
-    clipboardText: target,
-  }
   try {
     var input = conversation.input.for(actx)
     var snapshot = input.state.getSnapshot()
@@ -133,6 +125,19 @@ function ovxInsertUriReference(ctx, sessionId, uri) {
     }
   }
   return false
+}
+
+/** 插入一条 viking:// 引用：label 与模型看到的内容都是这个 URI。 */
+function ovxInsertUriReference(ctx, sessionId, uri) {
+  var target = String(uri === undefined || uri === null ? '' : uri)
+  if (target === '') return false
+  // 不声明 appearance：这不是工作区文件，点 chip 不应交给宿主文件打开器。
+  return ovxInsertChipReference(ctx, sessionId, {
+    source: 'reference',
+    ref: target,
+    label: target,
+    clipboardText: target,
+  })
 }
 
 /**
@@ -184,51 +189,31 @@ function ovxInsertText(ctx, sessionId, text) {
 }
 
 /** 一句技能提示词的固定说法；OV 自己能按名字搜到，所以只写名字、不带 URI。 */
-var OVX_SKILL_PROMPT_RE = /使用\s*OpenViking\s*库中的([^。\n]{1,200}?)进行工作/
-
 function ovxSkillPromptOf(names) {
-  return '使用OpenViking库中的' + names.join('、') + '进行工作'
+  return '使用OpenViking库中的' + names.join('、') + '进行工作。'
 }
 
 /**
- * 点技能行：把「使用OpenViking库中的<技能名>进行工作」写进草稿。
+ * 点技能行：把「使用OpenViking库中的<技能名>进行工作。」作为一个引用块插进草稿。
  *
- * 已经有一句同样的提示时只把新技能名并进去（`A、B`），不会堆成好几条；
- * 其余草稿内容保持不动。
+ * 用引用块是为了让它在输入框里显示成和 viking:// 引用同一种彩色胶囊；胶囊的文字
+ * 不可再编辑，所以连点多条会得到多个胶囊，不会合并成一句。宿主没有 chip 通道
+ * 时退回纯文本。
  *
  * @returns {boolean} 是否成功（false 表示宿主没有草稿通道）
  */
 function ovxInsertOvSkillPrompt(ctx, sessionId, name) {
   var skill = String(name === undefined || name === null ? '' : name).trim()
   if (skill === '') return false
-  var conversation = ovxConversationOf(ctx)
-  var actx = ovxSessionScopeOf(ctx, sessionId)
-  if (conversation === null || actx === null) return false
-  var input = null
-  var draft = ''
-  try {
-    input = conversation.input.for(actx)
-    var snapshot = input.state.getSnapshot()
-    draft = snapshot.draft === undefined || snapshot.draft === null ? '' : String(snapshot.draft)
-  } catch (error) {
-    return false
-  }
-  var match = draft.match(OVX_SKILL_PROMPT_RE)
-  var next = ''
-  if (match !== null) {
-    var names = match[1].split('、').map(function (item) { return item.trim() }).filter(function (item) { return item !== '' })
-    if (names.indexOf(skill) < 0) names.push(skill)
-    next = draft.slice(0, match.index) + ovxSkillPromptOf(names) + draft.slice(match.index + match[0].length)
-  } else if (draft.trim() === '') {
-    next = ovxSkillPromptOf([skill])
-  } else {
-    next = draft + (/\n$/.test(draft) ? '' : '\n') + ovxSkillPromptOf([skill])
-  }
-  if (typeof input.setDraft === 'function') {
-    input.setDraft(next)
-    return true
-  }
-  return ovxInsertText(ctx, sessionId, ovxSkillPromptOf([skill]))
+  var sentence = ovxSkillPromptOf([skill])
+  var applied = ovxInsertChipReference(ctx, sessionId, {
+    source: 'reference',
+    ref: sentence,
+    label: sentence,
+    clipboardText: sentence,
+  })
+  if (applied) return true
+  return ovxInsertText(ctx, sessionId, sentence)
 }
 
 /** 目录条目在草稿里带尾斜杠，与宿主的目录 mention 习惯一致。 */
