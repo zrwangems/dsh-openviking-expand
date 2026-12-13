@@ -174,8 +174,8 @@ export function createRouter({ config, client, fence, components = defaultCompon
   const consoleRoute = components.console
     ? createConsoleRoute({ config: consoleConfigOf(config), client: pool({}), fence })
     : null;
-  return function route(req, res) {
-    void handleRouteRequest({ handlers, consoleRoute, fence, components, config }, req, res).catch(() => {
+  return function route(req, res, peer) {
+    void handleRouteRequest({ handlers, consoleRoute, fence, components, config, peer }, req, res).catch(() => {
       try { res.end(); } catch { /* 连接已断，无需收尾 */ }
     });
   };
@@ -193,10 +193,10 @@ function defaultComponents(config) {
 /**
  * 一次请求的实际处理（返回 Promise，便于单测直接 await，不必起 HTTP 服务）。
  */
-export async function handleRouteRequest({ handlers, consoleRoute, fence, components = { console: true, sidebar: true, bootstrap: true }, config = {} }, req, res) {
+export async function handleRouteRequest({ handlers, consoleRoute, fence, components = { console: true, sidebar: true, bootstrap: true }, config = {}, peer }, req, res) {
   let allowed = true;
   try {
-    allowed = fence ? Boolean(fence(req)) : true;
+    allowed = fence ? Boolean(fence(req, peer)) : true;
   } catch {
     allowed = false;
   }
@@ -219,7 +219,7 @@ export async function handleRouteRequest({ handlers, consoleRoute, fence, compon
       sendJson(res, 404, { ok: false, error: { code: "not-found", message: "console 组件已禁用" } });
       return;
     }
-    await consoleRoute(req, res);
+    await consoleRoute(req, res, peer);
     return;
   }
   if ((path === "/ls" || path === "/item") && !components.sidebar) {
@@ -258,15 +258,11 @@ export function mountComponentRoutes(ctx, { config, components, ownPrefix, studi
   if (!components.console && !components.sidebar) return () => {};
   let disposed = false;
   const disposers = [];
-  ctx.inject(["webServer", "connection"], webCtx => {
+  ctx.inject(["webServer"], webCtx => {
     if (disposed) return;
-    const fence = req => {
-      try {
-        return webCtx.connection.requestRejection(req) === undefined;
-      } catch {
-        return false;
-      }
-    };
+    // DSH 0.2.2-rc.3 起 Connection 移除 requestRejection，路由默认 auth: required，
+    // 且 handler 在准入后收到 peer；这里以 peer 是否存在作为浏览器信任判据。
+    const fence = (_req, peer) => peer !== undefined && peer !== null;
     const webServer = webCtx.webServer;
     // /studio/* 代理只属于 console 组件；sidebar 注册前缀路由时不能再注册一遍。
     if (studio && components.console) {
@@ -276,6 +272,8 @@ export function mountComponentRoutes(ctx, { config, components, ownPrefix, studi
           kind: "prefix",
           path: STUDIO_PROXY_PATH,
           handler: createStudioProxy({ config: studioConfig }),
+          // 路由默认 required；Studio 需要能在 iframe 里直接导航，按原行为显式匿名。
+          auth: "anonymous",
         }),
         "openvikingExpand.studioProxy()",
       ));
@@ -283,7 +281,7 @@ export function mountComponentRoutes(ctx, { config, components, ownPrefix, studi
     if (ownPrefix) {
       const route = createRouter({ config, fence, components });
       disposers.push(webCtx.effect(
-        () => webServer.register({ kind: "prefix", path: ROUTE_PREFIX, handler: route }),
+        () => webServer.register({ kind: "prefix", path: ROUTE_PREFIX, handler: route, auth: "required" }),
         "openvikingExpand.routes()",
       ));
     }

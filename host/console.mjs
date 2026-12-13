@@ -203,10 +203,10 @@ export function createConsoleRoute({
   fence,
   collect = collectConsoleInfo,
 } = {}) {
-  return async function consoleRoute(req, res) {
+  return async function consoleRoute(req, res, peer) {
     let allowed = true;
     try {
-      allowed = fence ? Boolean(fence(req)) : true;
+      allowed = fence ? Boolean(fence(req, peer)) : true;
     } catch {
       allowed = false;
     }

@@ -29,9 +29,9 @@
 
 ## 环境要求
 
-- DSH Web 或 Desktop，`0.2.2-rc.3` 至 `<0.3.0`；
+- DSH Web 或 Desktop，`0.3.0-rc.1` 至 `<0.4.0`；
 - OpenViking `0.5.x`，`/health` 可访问；
-- 可选：`dsh-better-sidebar` `0.30.x`，用于右侧栏页签。
+- 可选：`dsh-better-sidebar` `0.35.x`，用于右侧栏页签。
 
 ## 安装
 

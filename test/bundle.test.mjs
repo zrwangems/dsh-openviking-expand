@@ -52,9 +52,9 @@ test("package.json 与 cordis.patch.yml、entry 导出一致", () => {
   assert.equal(readFileSync(join(root, "detail.md"), "utf8").trim(), "", "detail.md 不应包含正文");
   assert.equal(pkg.dsh.bundle.patch, "./cordis.patch.yml");
   assert.equal(pkg.dsh.client.platform, "web");
-  // 0.2.2 起插件兼容性优先按 engines.dsh 判断。
-  assert.match(pkg.engines.dsh, /0\.2\.2-rc\.3/);
-  assert.match(pkg.engines.dsh, /<0\.3\.0/);
+  // 0.2.2 起插件兼容性优先按 engines.dsh 判断；当前适配 DSH 0.3.0-rc.1 一代。
+  assert.match(pkg.engines.dsh, /0\.3\.0-rc\.1/);
+  assert.match(pkg.engines.dsh, /<0\.4\.0/);
 
   const patch = readFileSync(join(root, "cordis.patch.yml"), "utf8");
   assert.doesNotMatch(patch, /endpoint:|apiKey:|adminKey:/, "默认组合不应固定 OV 连接，避免遮住本机配置");

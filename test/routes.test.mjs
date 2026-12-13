@@ -128,3 +128,30 @@ test("console 组件关掉后不再暴露 /console 路由", async () => {
   assert.equal(status, 404);
   assert.match(payload.error.message, /console/);
 });
+
+// DSH 0.2.2-rc.3 起 handler 在准入后收到 peer，fence 必须用 peer 判信任：
+// 旧的 connection.requestRejection 已移除，拿它的返回值当判据会全部 403。
+test("fence 以准入 peer 判信任：无 peer 403，有 peer 放行并收到该 peer", async () => {
+  let seenPeer;
+  const router = createRouter({
+    config: makeConfig(),
+    client: fakeClient(),
+    fence: (_req, peer) => {
+      seenPeer = peer;
+      return peer !== undefined && peer !== null;
+    },
+  });
+
+  const denied = await call(router, "/openviking-expand/bootstrap");
+  assert.equal(denied.status, 403);
+  assert.equal(denied.payload.error.code, "forbidden");
+
+  const peer = { id: "peer-1" };
+  const res = fakeRes();
+  router(fakeReq("/openviking-expand/bootstrap"), res, peer);
+  for (let index = 0; index < 200 && !res.ended; index += 1) {
+    await new Promise(resolve => setTimeout(resolve, 2));
+  }
+  assert.equal(res.statusCode, 200);
+  assert.equal(seenPeer, peer);
+});
