@@ -7,8 +7,8 @@
  * 顶部一排四个切换（不是四个独立页签），点哪个下面就换哪个内容。
  * 资源两块按文件树做：面包屑 + 逐级展开，文件夹点击展开目录、右上角箭头看 L0/L1，
  * 文件点击直接打开；文件夹和文件都能 @ 到输入框。
- * 技能两块只有列表（一行一个技能名）：点一条等于在会话里敲 /技能名，@ 引用技能 URI，
- * ↗ 打开 SKILL.md；不把 SKILL.md 内容塞进会话。
+ * 技能两块只有列表（一行一个技能名）：点一条等于在会话里敲 /技能名（DSH 原生斜杠
+ * 技能，由宿主把 SKILL.md 注入这一步），↗ 打开 SKILL.md；不把 SKILL.md 内容塞进会话。
  *
  * 数据全部来自宿主路由 /openviking-expand/*；本组件不直连 OpenViking。
  */
@@ -171,16 +171,26 @@ function OvxBreadcrumb(props) {
 }
 
 /* ── 技能：列表（一行一个技能名，点行等于输入 /技能名，↗ 打开文档） ──── */
+/** 这一行点下去会打进输入框的命令名；OV 名字本来就合法时与显示名一致。 */
+function ovxSkillCommandOf(skill) {
+  if (typeof skill.command === 'string' && skill.command !== '') return skill.command
+  return String(skill.name === undefined || skill.name === null ? '' : skill.name)
+}
+
 function OvxSkillRow(props) {
   var skill = props.skill
+  var command = ovxSkillCommandOf(skill)
+  var renamed = command !== skill.name
   return h('div', {
     className: 'ovx-row ovx-skillrow',
     role: 'listitem',
-    title: '点击把 /' + skill.name + ' 打进输入框；↗ 打开 SKILL.md',
+    title: '点击插入 /' + command + '；↗ 打开 SKILL.md',
     onClick: function () { props.onCommand(skill) },
   },
   h('span', { className: 'ovx-rowicon' }, OvxSkillIcon()),
   h('span', { className: 'ovx-name ovx-mono' }, skill.name),
+  // OV 名字不是 kebab-case 时命令名会不一样，顺手把它写出来，别让人猜。
+  renamed ? h('span', { className: 'ovx-cmd' }, '/' + command) : null,
   h('span', { className: 'ovx-actions' },
     h('button', {
       className: 'ovx-act',
@@ -383,10 +393,11 @@ function OvxTreeTab(props) {
     setPath(path.slice(0, index))
   }
 
-  /** 技能行点击：插入 `/ovskill:<技能名>` 引用块，OV 自己按名字搜。 */
+  /** 技能行点击：插入 `/技能名`，让 DSH 自己把这个技能注入这一步。 */
   var commandSkill = function (skill) {
-    var ok = ovxInsertOvSkillPrompt(ctx, sessionId, skill.name)
-    setToast(ok ? ('已插入：/ovskill:' + skill.name) : '当前会话没有可用的输入框')
+    var command = ovxSkillCommandOf(skill)
+    var ok = ovxInsertOvSkillCommand(ctx, sessionId, command)
+    setToast(ok ? ('已插入：/' + command) : '当前会话没有可用的输入框')
   }
 
   var openSkill = function (skill) {
@@ -489,8 +500,9 @@ function OvxTreeTab(props) {
       var filtered = skillState.skills.filter(function (skill) {
         if (needle === '') return true
         var name = String(skill.name || '').toLowerCase()
+        var command = ovxSkillCommandOf(skill).toLowerCase()
         var description = String(skill.description || '').toLowerCase()
-        return name.indexOf(needle) >= 0 || description.indexOf(needle) >= 0
+        return name.indexOf(needle) >= 0 || command.indexOf(needle) >= 0 || description.indexOf(needle) >= 0
       })
       if (filtered.length === 0) {
         skillRows.push(h('div', { key: 'skill-empty', className: 'ovx-empty', style: { padding: '10px 12px' } },

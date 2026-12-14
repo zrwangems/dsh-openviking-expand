@@ -88,9 +88,11 @@ test("item 对目录返回 L0+L1 组合", async () => {
 test("/skills 与 /skill 走技能接口，缺参数是 400", async () => {
   const client = fakeClient({
     requests: {
-      "/api/v1/skills": () => ({
-        root_uri: "viking://agent/skills",
-        skills: [{ name: "wiki", uri: "viking://agent/skills/wiki", skill_md_uri: "viking://agent/skills/wiki/SKILL.md", description: "写 wiki" }],
+      "/api/v1/skills": params => ({
+        root_uri: params.target_uri,
+        skills: params.target_uri === "viking://agent/skills"
+          ? [{ name: "wiki", uri: "viking://agent/skills/wiki", skill_md_uri: "viking://agent/skills/wiki/SKILL.md", description: "写 wiki" }]
+          : [],
       }),
       "/api/v1/skills/wiki": () => ({
         name: "wiki",
@@ -106,7 +108,12 @@ test("/skills 与 /skill 走技能接口，缺参数是 400", async () => {
   const listed = await call(router, "/openviking-expand/skills?root=" + encodeURIComponent("viking://agent/skills"));
   assert.equal(listed.status, 200);
   assert.deepEqual(listed.payload.result.skills.map(skill => skill.name), ["wiki"]);
-  assert.equal(client.calls[0].params.target_uri, "viking://agent/skills");
+  assert.equal(listed.payload.result.skills[0].command, "wiki");
+  // 两个标准根会一起读（命令名要跨根去重），公共根这次是自己那次请求。
+  assert.deepEqual(
+    client.calls.filter(call => call.path === "/api/v1/skills").map(call => call.params.target_uri).sort(),
+    ["viking://agent/skills", "viking://~/skills"],
+  );
 
   const loaded = await call(router, "/openviking-expand/skill?name=wiki&root=" + encodeURIComponent("viking://agent/skills"));
   assert.equal(loaded.status, 200);
