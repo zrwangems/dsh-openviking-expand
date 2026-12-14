@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "sidebar",
-    "description": "Browse private/public resources and skills in the sidebar."
+    "description": "Browse private/public resources and skills in the sidebar; a skill click inserts the /name slash skill."
   }
 }

@@ -189,26 +189,18 @@ function ovxInsertText(ctx, sessionId, text) {
 }
 
 /**
- * 点技能行：插入一个 `/ovskill:<技能名>` 引用块，屏显和模型收到的都是这个写法。
+ * 点技能行：往草稿里写 `/技能名`，和手敲一次斜杠技能完全一样。
  *
- * 用引用块是为了让它在输入框里显示成和 viking:// 引用同一种彩色胶囊；胶囊的文字
- * 不可再编辑，所以连点多条会得到多个胶囊，不会合并成一句。宿主没有 chip 通道
- * 时退回纯文本。
+ * DSH 把技能当斜杠命令：发出去的消息里这个 token 会被认成 skill 引用，宿主在
+ * pre-step 把那份 SKILL.md 注入这一步。所以这里不造 chip、也不加 @：就是一段
+ * 普通文本，后面带个空格，用户接着写东西不会把名字和下一个词粘连。
  *
  * @returns {boolean} 是否成功（false 表示宿主没有草稿通道）
  */
-function ovxInsertOvSkillPrompt(ctx, sessionId, name) {
-  var skill = String(name === undefined || name === null ? '' : name).trim()
-  if (skill === '') return false
-  var token = '/ovskill:' + skill
-  var applied = ovxInsertChipReference(ctx, sessionId, {
-    source: 'reference',
-    ref: token,
-    label: token,
-    clipboardText: token,
-  })
-  if (applied) return true
-  return ovxInsertText(ctx, sessionId, token)
+function ovxInsertOvSkillCommand(ctx, sessionId, command) {
+  var name = String(command === undefined || command === null ? '' : command).trim().replace(/^\/+/, '')
+  if (name === '') return false
+  return ovxInsertText(ctx, sessionId, '/' + name + ' ')
 }
 
 /** 目录条目在草稿里带尾斜杠，与宿主的目录 mention 习惯一致。 */

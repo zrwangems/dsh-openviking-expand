@@ -307,11 +307,11 @@ function fakeFetch(url) {
       skills: isPrivate
         ? Array.from({ length: 205 }, (_, index) => {
           const name = `skill-${String(index).padStart(3, "0")}`;
-          return { name, uri: `viking://user/default/skills/${name}`, rootUri: `viking://user/default/skills/${name}`, skillMdUri: `viking://user/default/skills/${name}/SKILL.md`, description: `私有技能 ${name}`, tags: [] };
+          return { name, command: name, uri: `viking://user/default/skills/${name}`, rootUri: `viking://user/default/skills/${name}`, skillMdUri: `viking://user/default/skills/${name}/SKILL.md`, description: `私有技能 ${name}`, tags: [] };
         })
         : [
-          { name: "matlab-project-wiki", uri: "viking://agent/skills/matlab-project-wiki", rootUri: "viking://agent/skills/matlab-project-wiki", skillMdUri: "viking://agent/skills/matlab-project-wiki/SKILL.md", description: "Compile MATLAB projects", tags: [] },
-          { name: "dshsa-code-wiki", uri: "viking://agent/skills/dshsa-code-wiki", rootUri: "viking://agent/skills/dshsa-code-wiki", skillMdUri: "viking://agent/skills/dshsa-code-wiki/SKILL.md", description: "Compile an agent harness into a wiki", tags: [] },
+          { name: "matlab-project-wiki", command: "matlab-project-wiki", uri: "viking://agent/skills/matlab-project-wiki", rootUri: "viking://agent/skills/matlab-project-wiki", skillMdUri: "viking://agent/skills/matlab-project-wiki/SKILL.md", description: "Compile MATLAB projects", tags: [] },
+          { name: "dshsa-code-wiki", command: "dshsa-code-wiki", uri: "viking://agent/skills/dshsa-code-wiki", rootUri: "viking://agent/skills/dshsa-code-wiki", skillMdUri: "viking://agent/skills/dshsa-code-wiki/SKILL.md", description: "Compile an agent harness into a wiki", tags: [] },
         ],
     });
   }
@@ -576,23 +576,22 @@ browseTree = await settle(browseInstance, props => jsx(browseDescriptor.componen
   const firstSkillRow = skillRows()[0];
   if (textOf(firstSkillRow) !== "matlab-project-wiki") throw new Error(`技能行应只有名字：${textOf(firstSkillRow)}`);
   const refBefore = runtime.state.draftReferences.length;
+  const textBefore = runtime.state.draftText.length;
   firstSkillRow.props.onClick();
   browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
-  const chip = runtime.state.draftReferences[refBefore]?.chip;
-  const expectedChip = "/ovskill:matlab-project-wiki";
-  if (chip === undefined || chip.label !== expectedChip || chip.clipboardText !== expectedChip) {
-    throw new Error(`点技能应插入彩色引用块，实际 ${JSON.stringify(chip)}`);
-  }
-  report.push(`技能点击 -> 引用块   ${JSON.stringify(chip.label)}`);
+  if (runtime.state.draftReferences.length !== refBefore) throw new Error("点技能不应再插 @ 引用块");
+  const inserted = runtime.state.draftText.slice(textBefore).join("");
+  if (inserted.indexOf("/matlab-project-wiki") < 0) throw new Error(`点技能应插入斜杠技能，实际 ${JSON.stringify(inserted)}`);
+  report.push(`技能点击 -> 斜杠    ${JSON.stringify(inserted)}`);
 
-  // 引用块文字不可编辑：再点一条得到第二个胶囊。
+  // 再点一条：两个 /技能名 依次追加，都是普通文本。
   skillRows()[1].props.onClick();
   browseTree = await settle(browseInstance, props => jsx(browseDescriptor.component, props), browseProps);
-  const chips = runtime.state.draftReferences.slice(refBefore).map(item => item.chip.label);
-  if (chips.length !== 2 || chips[1] !== "/ovskill:dshsa-code-wiki") {
-    throw new Error(`两次点击应得到两个引用块，实际 ${JSON.stringify(chips)}`);
+  const draft = runtime.state.draftText[runtime.state.draftText.length - 1];
+  if (draft !== "/matlab-project-wiki /dshsa-code-wiki ") {
+    throw new Error(`两次点击应追加两个斜杠技能，实际 ${JSON.stringify(draft)}`);
   }
-  report.push(`技能多选 -> 引用块   ${JSON.stringify(chips)}`);
+  report.push(`技能多选 -> 斜杠    ${JSON.stringify(draft)}`);
 
   // 行内只剩 ↗：打开 SKILL.md 条目页。
   const skillButtons = findAll(firstSkillRow, element => element.type === "button" && typeof element.props?.["aria-label"] === "string");

@@ -51,6 +51,8 @@ var OVX_CSS = [
   '.ovx-rowicon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:0 0 auto;color:var(--dsw-alias-label-secondary)}',
   '.ovx-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
   '.ovx-name.ovx-mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}',
+  // 命令名和 OV 名字不一致时才出现（中文名、下划线名之类）。
+  '.ovx-cmd{flex:0 0 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--dsw-alias-label-caption)}',
   '.ovx-actions{display:flex;align-items:center;gap:1px;flex:0 0 auto;opacity:0;transition:opacity .1s ease}',
   '.ovx-row:hover .ovx-actions,.ovx-row:focus-within .ovx-actions{opacity:1}',
   '.ovx-act{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font-size:11px}',

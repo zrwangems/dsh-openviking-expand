@@ -22,7 +22,8 @@ import {
   STUDIO_PROXY_PATH,
 } from "./console.mjs";
 import { OvError, createOvClient, httpStatusOf } from "./connection.mjs";
-import { SKILL_LIST_LIMIT, listDirectory, listSkills, openItem, readSkill } from "./viking-fs.mjs";
+import { catalogForRoot } from "./skills.mjs";
+import { SKILL_LIST_LIMIT, listDirectory, openItem, readSkill } from "./viking-fs.mjs";
 
 /** 插件自己的路由前缀（DSH 同源）。 */
 export const ROUTE_PREFIX = "/openviking-expand";
@@ -162,8 +163,9 @@ export function createRouteHandlers({ config, pool }) {
     "/skills": async (params, connection) => {
       const root = params.get("root");
       if (root === null || root === "") throw new OvError("bad-request", "缺少 root 参数");
-      return listSkills(pool(connection), {
-        root,
+      // 这里是侧边栏的技能列表；命令名（command）和 skill 提供方共用同一套规则，
+      // 点一行插进去的 /命令名 才能在宿主那边解析成同一个技能。
+      return catalogForRoot(pool(connection), root, {
         nodeLimit: config.sidebar.skillLimit || SKILL_LIST_LIMIT,
       });
     },
